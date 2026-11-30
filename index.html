@@ -4,13 +4,13 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Portfolio</title>
-	<link rel="stylesheet" href="style.css">
+	<link rel="stylesheet" href="style.css?v=5">
 	<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
 	<div class="container">
-		<aside class="sidebar">
-			<div class="sidebar-header">EXPLORER</div>
+		<details class="sidebar" open>
+			<summary class="sidebar-header" aria-label="탐색기 열기 또는 접기"><span class="sidebar-title">EXPLORER</span></summary>
 			<div class="folder">
 				<div class="folder-name">PORTFOLIO</div>
 				<ul class="file-list">
@@ -34,11 +34,11 @@
 					</li>
 				</ul>
 			</div>
-		</aside>
+		</details>
 
 		<main class="editor">
 			<div class="tabs">
-				<div class="tab active" data-target="profile">👤 profile.md</div>
+				<div class="tab active" data-target="profile">👤 profile</div>
 				<div class="tab" data-target="dy_engine">dy_engine</div>
 				<div class="tab" data-target="side_projects">side_projects</div>
 				<div class="tab" data-target="archivements">archivements</div>
@@ -47,23 +47,50 @@
 			<div class="content-area">
 
 				<div class="code_view active" id="content-profile" data-md-file="profile.md"></div>
-
 				<div class="code_view" id="content-dy_engine" data-md-file="src/dy_engine.md"></div>
-
 				<div class="code_view" id="content-side_projects" data-md-file="side_projects.md"></div>
-
 				<div class="code_view" id="content-archivements" data-md-file="archivements.md"></div>
 			</div>
 		</main>
 	</div>
 
 <script>
-const files = document.querySelectorAll('.file');
 const tabs = document.querySelectorAll('.tab');
 const contents = document.querySelectorAll('.code_view');
+const sidebar = document.querySelector('.sidebar');
+
+function readSession(key) {
+	try {
+		return sessionStorage.getItem(key);
+	} catch {
+		return null;
+	}
+}
+
+function saveSession(key, value) {
+	try {
+		sessionStorage.setItem(key, value);
+	} catch {
+		// Keep navigation usable when browser storage is unavailable.
+	}
+}
+
+const savedSidebar = readSession('portfolio.sidebarOpen');
+if (savedSidebar !== null) sidebar.open = savedSidebar === 'true';
+sidebar.addEventListener('toggle', () => {
+	saveSession('portfolio.sidebarOpen', String(sidebar.open));
+});
+
+function openLinksInNewTabs(content) {
+	content.querySelectorAll('a').forEach(link => {
+		if (link.getAttribute('href')?.startsWith('#')) return;
+		link.target = '_blank';
+		link.rel = 'noopener noreferrer';
+	});
+}
 
 function switchTab(targetId) {
-	files.forEach(f => f.classList.remove('active'));
+	sidebar.querySelectorAll('.file').forEach(f => f.classList.remove('active'));
 	tabs.forEach(t => t.classList.remove('active'));
 	contents.forEach(c => {
 		c.classList.remove('active');
@@ -76,33 +103,37 @@ function switchTab(targetId) {
 
 	const targetContent = document.getElementById(`content-${targetId}`);
 	if (targetContent) {
+		saveSession('portfolio.activeTab', targetId);
 		targetContent.style.display = 'block';
 		targetContent.classList.add('active');
 
 		const isLoaded = targetContent.getAttribute('data-loaded');
-		if (isLoaded !== 'true') {
+		if (isLoaded !== 'true' && targetContent.dataset.loading !== 'true') {
+			targetContent.dataset.loading = 'true';
 			const mdPath = `./md/${targetContent.dataset.mdFile}`;
-			fetch(mdPath)
+			fetch(mdPath, { cache: 'no-store' })
 				.then(response => {
 					if (!response.ok) throw new Error();
 					return response.text();
 				})
 				.then(text => {
 					targetContent.innerHTML = marked.parse(text);
+					openLinksInNewTabs(targetContent);
 					targetContent.setAttribute('data-loaded', 'true');
 				})
 				.catch(() => {
 					targetContent.innerHTML = `<h1>Error: ${mdPath} not found</h1>`;
+				})
+				.finally(() => {
+					delete targetContent.dataset.loading;
 				});
 		}
 	}
 }
 
-files.forEach(file => {
-	file.addEventListener('click', function() {
-		const target = this.getAttribute('data-target');
-		if (target) switchTab(target);
-	});
+sidebar.addEventListener('click', event => {
+	const file = event.target.closest('.file');
+	if (file?.dataset.target) switchTab(file.dataset.target);
 });
 
 tabs.forEach(tab => {
@@ -113,7 +144,9 @@ tabs.forEach(tab => {
 });
 
 window.onload = () => {
-	switchTab('profile');
+	const savedTab = readSession('portfolio.activeTab');
+	const target = Array.from(tabs).some(tab => tab.dataset.target === savedTab) ? savedTab : 'profile';
+	switchTab(target);
 };
 </script>
 </body>

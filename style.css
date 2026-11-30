@@ -53,15 +53,38 @@ body, html {
 
 .sidebar {
     width: 250px;
+    flex-shrink: 0;
+    overflow-y: auto;
     background-color: var(--sidebar-bg);
     border-right: 1px solid var(--border);
 }
 
+.sidebar:not([open]) {
+    width: 42px;
+}
+
 .sidebar-header {
-    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
     font-size: 11px;
     letter-spacing: 1px;
     color: #bbbbbb;
+    cursor: pointer;
+}
+
+.sidebar-header::before {
+    content: '▾';
+    font-size: 14px;
+}
+
+.sidebar:not([open]) .sidebar-header::before {
+    content: '▸';
+}
+
+.sidebar:not([open]) .sidebar-title {
+    display: none;
 }
 
 .file-list, .file-list ul {
@@ -184,6 +207,14 @@ video, img {
 		max-height: 220px;
 		overflow-y: auto;
 		flex-shrink: 0;
+	}
+
+	.sidebar:not([open]) {
+		width: 100%;
+	}
+
+	.sidebar:not([open]) .sidebar-title {
+		display: inline;
 	}
 
 	.editor {
