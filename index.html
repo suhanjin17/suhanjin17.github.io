@@ -48,7 +48,7 @@
 
 				<div class="code_view active" id="content-profile" data-md-file="profile.md"></div>
 
-				<div class="code_view" id="content-dy_engine" data-md-file="dy_engine.md"></div>
+				<div class="code_view" id="content-dy_engine" data-md-file="src/dy_engine.md"></div>
 
 				<div class="code_view" id="content-side_projects" data-md-file="side_projects.md"></div>
 
@@ -81,7 +81,7 @@ function switchTab(targetId) {
 
 		const isLoaded = targetContent.getAttribute('data-loaded');
 		if (isLoaded !== 'true') {
-			const mdPath = `./md/${targetId}.md`;
+			const mdPath = `./md/${targetContent.dataset.mdFile}`;
 			fetch(mdPath)
 				.then(response => {
 					if (!response.ok) throw new Error();
