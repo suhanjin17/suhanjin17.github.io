@@ -6,6 +6,7 @@
 	<title>Portfolio</title>
 	<link rel="stylesheet" href="style.css?v=5">
 	<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+	<script src="https://cdn.jsdelivr.net/npm/marked-footnote@1.4.0/dist/index.umd.min.js"></script>
 </head>
 <body>
 	<div class="container">
@@ -19,6 +20,9 @@
 						<ul>
 							<li class="file" data-target="dy_engine">dy_engine</li>
 						</ul>
+					</li>
+					<li class="file-group">story-card
+						<ul id="story-files"></ul>
 					</li>
 					<li class="file" data-target="side_projects">side-proj
 						<ul>
@@ -40,6 +44,7 @@
 			<div class="tabs">
 				<div class="tab active" data-target="profile">👤 profile</div>
 				<div class="tab" data-target="dy_engine">dy_engine</div>
+				<div class="tab" data-target="story_card">story-card</div>
 				<div class="tab" data-target="side_projects">side_projects</div>
 				<div class="tab" data-target="archivements">archivements</div>
 			</div>
@@ -48,6 +53,7 @@
 
 				<div class="code_view active" id="content-profile" data-md-file="profile.md"></div>
 				<div class="code_view" id="content-dy_engine" data-md-file="src/dy_engine.md"></div>
+				<div class="code_view" id="content-story_card" data-md-file="story_card.md"></div>
 				<div class="code_view" id="content-side_projects" data-md-file="side_projects.md"></div>
 				<div class="code_view" id="content-archivements" data-md-file="archivements.md"></div>
 			</div>
@@ -58,6 +64,37 @@
 const tabs = document.querySelectorAll('.tab');
 const contents = document.querySelectorAll('.code_view');
 const sidebar = document.querySelector('.sidebar');
+
+if (typeof markedFootnote === 'function') marked.use(markedFootnote());
+
+const storyIds = [];
+let stories = [];
+const storiesReady = Promise.all(storyIds.map(id =>
+	fetch(`./md/cards/${id}.md`, { cache: 'no-store' })
+		.then(response => {
+			if (!response.ok) throw new Error();
+			return response.text();
+		})
+		.then(text => ({
+			id,
+			title: text.match(/^#{1,6}\s+(.+?)\s*$/m)?.[1] || id,
+			tags: (text.match(/^<!--\s*tags:\s*(.*?)\s*-->$/m)?.[1] || '')
+				.split(',').map(tag => tag.trim()).filter(Boolean),
+			text
+		}))
+		.catch(() => ({ id, title: id, tags: [], text: null }))
+)).then(items => {
+	stories = items;
+	const storyFiles = document.getElementById('story-files');
+	stories.forEach(story => {
+		const file = document.createElement('li');
+		file.className = 'file';
+		file.dataset.target = 'story_card';
+		file.dataset.story = story.id;
+		file.textContent = story.title;
+		storyFiles.append(file);
+	});
+});
 
 function readSession(key) {
 	try {
@@ -81,6 +118,48 @@ sidebar.addEventListener('toggle', () => {
 	saveSession('portfolio.sidebarOpen', String(sidebar.open));
 });
 
+function setupStoryCards(content) {
+	const cards = content.querySelector('.story-cards');
+	stories.forEach(story => {
+		const card = document.createElement('button');
+		card.type = 'button';
+		card.className = 'story-card';
+		card.dataset.story = story.id;
+		const title = document.createElement('span');
+		title.textContent = story.title;
+		const tags = document.createElement('span');
+		tags.className = 'story-tags';
+		story.tags.forEach(tag => {
+			const item = document.createElement('span');
+			item.className = 'story-tag';
+			item.textContent = tag;
+			tags.append(item);
+		});
+		card.append(title, tags);
+		cards.append(card);
+	});
+}
+
+function setupStoryFilters(content) {
+	const filters = content.querySelector('.story-filters');
+	if (!filters) return;
+
+	const tags = new Set();
+	content.querySelectorAll('.story-card .story-tag').forEach(item => {
+		const tag = item.textContent.trim();
+		if (tag) tags.add(tag);
+	});
+	tags.forEach(tag => {
+		const filter = document.createElement('button');
+		filter.type = 'button';
+		filter.className = 'story-filter';
+		filter.dataset.tag = tag;
+		filter.setAttribute('aria-pressed', 'false');
+		filter.textContent = tag;
+		filters.append(filter);
+	});
+}
+
 function openLinksInNewTabs(content) {
 	content.querySelectorAll('a').forEach(link => {
 		if (link.getAttribute('href')?.startsWith('#')) return;
@@ -89,7 +168,43 @@ function openLinksInNewTabs(content) {
 	});
 }
 
-function switchTab(targetId) {
+let selectedStory = null;
+let activeTab = null;
+
+function showStory(storyId) {
+	const content = document.getElementById('content-story_card');
+	const list = content.querySelector('.story-list');
+	if (!list) return;
+
+	const story = stories.find(item => item.id === storyId);
+	const detail = content.querySelector('.story-detail');
+	list.hidden = Boolean(story);
+	detail.hidden = !story;
+	document.querySelectorAll('.sidebar .file[data-story]').forEach(item => {
+		item.classList.toggle('active', Boolean(story) && item.dataset.story === storyId);
+	});
+	if (!story) return;
+
+	const body = detail.querySelector('.story-body');
+	if (story.text === null) {
+		body.textContent = '이야기를 불러오지 못했습니다. 새로고침해 주세요.';
+		return;
+	}
+	body.innerHTML = marked.parse(story.text);
+	const card = Array.from(content.querySelectorAll('.story-card'))
+		.find(item => item.dataset.story === storyId);
+	const tags = card?.querySelector('.story-tags');
+	if (tags) {
+		const heading = body.querySelector('h1, h2, h3, h4, h5, h6');
+		if (heading) heading.after(tags.cloneNode(true));
+		else body.prepend(tags.cloneNode(true));
+	}
+	openLinksInNewTabs(body);
+}
+
+function switchTab(targetId, storyId = null) {
+	activeTab = targetId;
+	selectedStory = targetId === 'story_card' ? storyId : null;
 	sidebar.querySelectorAll('.file').forEach(f => f.classList.remove('active'));
 	tabs.forEach(t => t.classList.remove('active'));
 	contents.forEach(c => {
@@ -98,7 +213,7 @@ function switchTab(targetId) {
 	});
 
 	document.querySelectorAll(`[data-target="${targetId}"]`).forEach(el => {
-		el.classList.add('active');
+		if (!el.dataset.story || el.dataset.story === storyId) el.classList.add('active');
 	});
 
 	const targetContent = document.getElementById(`content-${targetId}`);
@@ -106,6 +221,7 @@ function switchTab(targetId) {
 		saveSession('portfolio.activeTab', targetId);
 		targetContent.style.display = 'block';
 		targetContent.classList.add('active');
+		if (targetId === 'story_card') showStory(selectedStory);
 
 		const isLoaded = targetContent.getAttribute('data-loaded');
 		if (isLoaded !== 'true' && targetContent.dataset.loading !== 'true') {
@@ -116,8 +232,14 @@ function switchTab(targetId) {
 					if (!response.ok) throw new Error();
 					return response.text();
 				})
-				.then(text => {
+				.then(async text => {
 					targetContent.innerHTML = marked.parse(text);
+					if (targetId === 'story_card') {
+						await storiesReady;
+						setupStoryCards(targetContent);
+						setupStoryFilters(targetContent);
+						showStory(selectedStory);
+					}
 					openLinksInNewTabs(targetContent);
 					targetContent.setAttribute('data-loaded', 'true');
 				})
@@ -131,22 +253,66 @@ function switchTab(targetId) {
 	}
 }
 
+function navigate(targetId, storyId = null) {
+	if (activeTab === targetId && selectedStory === storyId) return;
+	const url = new URL(window.location.href);
+	if (storyId) url.searchParams.set('story', storyId);
+	else url.searchParams.delete('story');
+	url.hash = '';
+	history.pushState({ tab: targetId }, '', url);
+	switchTab(targetId, storyId);
+}
+
 sidebar.addEventListener('click', event => {
 	const file = event.target.closest('.file');
-	if (file?.dataset.target) switchTab(file.dataset.target);
+	if (file?.dataset.target) navigate(file.dataset.target, file.dataset.story || null);
 });
 
 tabs.forEach(tab => {
 	tab.addEventListener('click', function() {
 		const target = this.getAttribute('data-target');
-		if (target) switchTab(target);
+		if (target) navigate(target);
 	});
 });
 
+const storyContent = document.getElementById('content-story_card');
+storyContent.addEventListener('click', event => {
+	const card = event.target.closest('.story-card');
+	const back = event.target.closest('.story-back');
+	const filter = event.target.closest('.story-filter[data-tag]');
+
+	if (filter) {
+		const tag = filter.dataset.tag;
+		storyContent.querySelectorAll('.story-card').forEach(item => {
+			const matches = Array.from(item.querySelectorAll('.story-tag'))
+				.some(itemTag => itemTag.textContent.trim() === tag);
+			item.hidden = Boolean(tag) && !matches;
+		});
+		storyContent.querySelectorAll('.story-filter[data-tag]').forEach(item => {
+			item.setAttribute('aria-pressed', String(item === filter));
+		});
+	}
+	if (card) {
+		navigate('story_card', card.dataset.story);
+	}
+	if (back) {
+		navigate('story_card');
+	}
+});
+
+window.addEventListener('popstate', event => {
+	const storyId = new URL(window.location.href).searchParams.get('story');
+	const target = storyId ? 'story_card' : event.state?.tab || 'profile';
+	if (target !== activeTab || storyId !== selectedStory) switchTab(target, storyId);
+});
+
 window.onload = () => {
+	const storyId = new URL(window.location.href).searchParams.get('story');
 	const savedTab = readSession('portfolio.activeTab');
-	const target = Array.from(tabs).some(tab => tab.dataset.target === savedTab) ? savedTab : 'profile';
-	switchTab(target);
+	const target = storyId ? 'story_card'
+		: Array.from(tabs).some(tab => tab.dataset.target === savedTab) ? savedTab : 'profile';
+	history.replaceState({ tab: target }, '', window.location.href);
+	switchTab(target, storyId);
 };
 </script>
 </body>
